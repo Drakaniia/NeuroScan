@@ -28,6 +28,9 @@ pub const QUIT_REQUESTED_EVENT: &str = "app://quit-requested";
 /// takes over. Only a webview that cannot answer ever reaches it.
 const QUIT_FALLBACK: Duration = Duration::from_millis(1500);
 
+/// Upper bound on each update request, so a hidden process cannot linger.
+const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// The label Tauri gives the window declared in `tauri.conf.json`.
 const MAIN_WINDOW: &str = "main";
 
@@ -66,18 +69,45 @@ pub fn guard_window_close(app: &mut tauri::App) {
 
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
-            if analysis_running(&handle) {
-                api.prevent_close();
-                begin_quit(&handle);
+            api.prevent_close();
+            begin_quit(&handle);
+        }
+    });
+}
+
+/// Closes the window at once, then installs any pending update before exiting,
+/// so the next launch opens the new version.
+// shortcut: the download starts at close, and relaunching before it finishes
+// gets closed by the installer; pre-download if installers grow large.
+fn finish_quit(app: &AppHandle) {
+    if cfg!(debug_assertions) {
+        app.exit(0);
+        return;
+    }
+
+    for window in app.windows().values() {
+        let _ = window.hide();
+    }
+
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let check = handle.updater().timeout(UPDATE_TIMEOUT).check().await;
+        if let Ok(update) = check {
+            if update.is_update_available() {
+                // On Windows this exits the process once the installer starts.
+                if let Err(error) = update.download_and_install().await {
+                    eprintln!("neuroscan: update failed: {error}");
+                }
             }
         }
+        handle.exit(0);
     });
 }
 
 /// Quits, or asks first when an analysis is still in progress.
 fn begin_quit(app: &AppHandle) {
     if !analysis_running(app) {
-        app.exit(0);
+        finish_quit(app);
         return;
     }
 
@@ -106,7 +136,7 @@ fn begin_quit(app: &AppHandle) {
         );
 
         if quit {
-            handle.exit(0);
+            finish_quit(&handle);
         } else {
             handle.state::<PendingQuit>().clear();
         }
@@ -122,7 +152,7 @@ pub fn request_quit(app: AppHandle) {
 /// The user confirmed the guarded quit.
 #[tauri::command]
 pub fn confirm_quit(app: AppHandle) {
-    app.exit(0);
+    finish_quit(&app);
 }
 
 /// The user chose to keep working: stand the guard down.

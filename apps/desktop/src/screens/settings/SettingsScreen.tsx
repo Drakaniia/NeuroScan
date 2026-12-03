@@ -27,8 +27,7 @@ import {
   useUpdateSettings,
 } from "@/lib/api/queries";
 import {
-  checkAndInstall,
-  restartToUpdate,
+  checkForUpdate,
   useUpdaterState,
 } from "@/lib/updater";
 import type { Permission } from "@/lib/api/types";
@@ -280,41 +279,30 @@ function SystemSettings() {
   const updateLabel =
     updater.status === "checking"
       ? "Checking for updates…"
-      : updater.status === "downloading"
-        ? `Downloading update${updater.version ? ` v${updater.version}` : ""} in background…`
-        : updater.status === "ready"
-          ? `Update${updater.version ? ` v${updater.version}` : ""} downloaded — restart to apply.`
-          : updater.status === "up_to_date"
-            ? "You are on the latest version."
-            : updater.status === "error"
-              ? updater.error ?? "Update check failed."
-              : "Updates check automatically on launch and download in the background.";
+      : updater.status === "available"
+        ? `Update${updater.version ? ` v${updater.version}` : ""} available. It installs when you close NeuroScan.`
+        : updater.status === "up_to_date"
+          ? "You are on the latest version."
+          : updater.status === "error"
+            ? updater.error ?? "Update check failed."
+            : "Updates are checked on launch and installed when you close NeuroScan.";
 
   return (
     <div className="space-y-4">
       <Panel
         title="Application updates"
-        description="Background updates download silently and apply when you reopen NeuroScan."
+        description="Updates install silently after you close NeuroScan and apply when you reopen it."
         bodyClassName="flex flex-wrap items-center justify-between gap-3 p-4"
       >
         <p className="text-sm text-ink-secondary">{updateLabel}</p>
         <div className="flex items-center gap-2">
-          {updater.status === "ready" ? (
-            <Button variant="primary" onClick={() => void restartToUpdate()}>
-              Restart to update
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              loading={
-                updater.status === "checking" ||
-                updater.status === "downloading"
-              }
-              onClick={() => void checkAndInstall({ silent: false })}
-            >
-              Check &amp; download update
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            loading={updater.status === "checking"}
+            onClick={() => void checkForUpdate({ silent: false })}
+          >
+            Check for update
+          </Button>
         </div>
       </Panel>
       <Panel

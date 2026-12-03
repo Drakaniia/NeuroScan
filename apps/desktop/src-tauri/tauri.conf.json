@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "NeuroScan",
-    "version": "0.2.2"
+    "version": "0.2.3"
   },
   "tauri": {
     "allowlist": {
@@ -17,9 +17,6 @@
         "maximize": true,
         "unmaximize": true,
         "close": true
-      },
-      "process": {
-        "relaunch": true
       }
     },
     "bundle": {
@@ -46,6 +43,10 @@
         "https://github.com/Drakaniia/NeuroScan/releases/latest/download/latest.json"
       ],
       "dialog": false,
+      "windows": {
+        "installMode": "basicUi",
+        "installerArgs": ["/S", "/NS"]
+      },
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGNTIyRTQ2Qjk5MEM0MUIKUldRYnhKQzVSaTVTLzZKK256ODh6bm4vS21hK0tZZGVBUUZkWHRHNVVLOHl5MGlLQXlIRHpESTkK"
     },
     "windows": [

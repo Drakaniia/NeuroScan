@@ -1,18 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { relaunch } from "@tauri-apps/api/process";
-import {
-  checkUpdate,
-  installUpdate,
-  onUpdaterEvent,
-} from "@tauri-apps/api/updater";
+import { checkUpdate } from "@tauri-apps/api/updater";
 import { isTauriRuntime } from "@/lib/tauri";
 
 export type UpdateStatus =
   | "idle"
   | "checking"
   | "available"
-  | "downloading"
-  | "ready"
   | "up_to_date"
   | "error";
 
@@ -49,34 +42,17 @@ export function useUpdaterState(): UpdateState {
 }
 
 /**
- * VS Code-style background check: silently checks on startup and downloads/stages
- * any available update so the next restart opens the new version.
+ * Checks silently on startup. Installing happens in Rust when the app closes
+ * (quit_guard.rs): on Windows an install ends the running process.
  */
 export function initBackgroundUpdater(): () => void {
   if (!isTauriRuntime() || backgroundStarted) return () => {};
   backgroundStarted = true;
-  let unlisten: (() => void) | undefined;
-
-  void onUpdaterEvent(({ error, status }) => {
-    if (status === "ERROR") {
-      setState({ status: "error", error: error ?? "Update failed." });
-    } else if (status === "PENDING") {
-      setState({ status: "downloading", error: null });
-    } else if (status === "DONE") {
-      setState({ status: "ready", error: null });
-    }
-  }).then((fn) => {
-    unlisten = fn;
-  });
-
-  void checkAndInstall({ silent: true });
-
-  return () => {
-    unlisten?.();
-  };
+  void checkForUpdate({ silent: true });
+  return () => {};
 }
 
-export async function checkAndInstall(options?: { silent?: boolean }) {
+export async function checkForUpdate(options?: { silent?: boolean }) {
   if (!isTauriRuntime()) {
     if (!options?.silent) {
       setState({
@@ -86,7 +62,7 @@ export async function checkAndInstall(options?: { silent?: boolean }) {
     }
     return;
   }
-  if (state.status === "checking" || state.status === "downloading") return;
+  if (state.status === "checking") return;
 
   setState({ status: "checking", error: null });
   try {
@@ -101,12 +77,10 @@ export async function checkAndInstall(options?: { silent?: boolean }) {
     }
 
     setState({
-      status: "downloading",
+      status: "available",
       version: manifest?.version ?? null,
       notes: manifest?.body ?? null,
     });
-    await installUpdate();
-    setState({ status: "ready" });
   } catch (err) {
     setState({
       status: options?.silent ? "idle" : "error",
@@ -116,11 +90,5 @@ export async function checkAndInstall(options?: { silent?: boolean }) {
           ? err.message
           : String(err),
     });
-  }
-}
-
-export async function restartToUpdate() {
-  if (isTauriRuntime()) {
-    await relaunch();
   }
 }
