@@ -43,11 +43,14 @@ pub fn set_enabled(
     }
 }
 
-fn phantom_png(seed: u32, lesion: Option<(f32, f32, f32)>) -> AppResult<Vec<u8>> {
+fn phantom_png(seed: u32, lesion: Option<(f32, f32, f32)>, slice: f32) -> AppResult<Vec<u8>> {
     const N: u32 = 256;
     let mut img = GrayImage::new(N, N);
     let cx = N as f32 / 2.0;
     let cy = N as f32 / 2.0 + 4.0;
+    let scale = 1.0 - (slice - 0.5).abs() * 0.35;
+    let ax = 92.0 * scale;
+    let ay = 112.0 * scale;
     let mut rng = seed.wrapping_mul(9301).wrapping_add(49297);
     let mut next_noise = || -> f32 {
         rng = rng.wrapping_mul(9301).wrapping_add(49297) % 233280;
@@ -56,36 +59,38 @@ fn phantom_png(seed: u32, lesion: Option<(f32, f32, f32)>) -> AppResult<Vec<u8>>
 
     for y in 0..N {
         for x in 0..N {
-            let dx = (x as f32 - cx) / 86.0;
-            let dy = (y as f32 - cy) / 104.0;
+            let dx = (x as f32 - cx) / ax;
+            let dy = (y as f32 - cy) / ay;
             let r = (dx * dx + dy * dy).sqrt();
-            let mut v: f32 = if r > 1.04 {
-                0.04
-            } else if r > 0.94 {
-                0.82
-            } else if r > 0.87 {
-                0.15
-            } else {
-                let gm = 0.48 + 0.05 * (dx * 16.0).sin() * (dy * 16.0).cos();
-                let wm = if r < 0.65 { 0.62 } else { gm };
-                let vx = (x as f32 - cx).abs() / 16.0;
-                let vy = (y as f32 - (cy - 4.0)) / 24.0;
-                let vent = (vx - 0.55).powi(2) + vy * vy < 0.35 && vx > 0.12;
-                if vent {
-                    0.10
-                } else {
-                    wm
+            let mut v: f32 = if (1.0..1.08).contains(&r) {
+                820.0
+            } else if (0.93..1.0).contains(&r) {
+                240.0
+            } else if r < 0.93 {
+                let angle = dy.atan2(dx);
+                let gyri = 0.04 * (angle * 18.0 + seed as f32).sin();
+                let mut brain = if r > 0.72 + gyri { 520.0 } else { 690.0 };
+                let vx = (x as f32 - cx).abs() - 14.0 * scale;
+                let vy = y as f32 - cy + 6.0;
+                if (vx * vx) / 90.0 + (vy * vy) / 900.0 < 1.0 {
+                    brain = 170.0;
                 }
+                if (x as f32 - cx).abs() < 1.2 && r < 0.88 {
+                    brain = 300.0;
+                }
+                brain
+            } else {
+                20.0
             };
             if let Some((lx, ly, lr)) = lesion {
-                let d = ((x as f32 - lx).powi(2) + (y as f32 - ly).powi(2)).sqrt() / lr;
-                if d < 1.3 {
-                    let ring = (-((d - 0.72) / 0.24).powi(2)).exp();
-                    let core = (-((d / 0.45).powi(2))).exp() * 0.3;
-                    v = (v + ring * 0.42 - core).clamp(0.0, 1.0);
+                let d = ((x as f32 - lx).powi(2) + (y as f32 - ly).powi(2)).sqrt();
+                if d < lr {
+                    v = if d > lr * 0.68 { 930.0 } else { 380.0 };
+                } else if d < lr * 1.6 {
+                    v = v.min(600.0) - 40.0;
                 }
             }
-            let px = ((v + (next_noise() - 0.5) * 0.03).clamp(0.0, 1.0) * 255.0) as u8;
+            let px = ((v + (next_noise() - 0.5) * 36.0) / 1000.0 * 255.0).clamp(0.0, 255.0) as u8;
             img.put_pixel(x, y, Luma([px]));
         }
     }
@@ -94,6 +99,27 @@ fn phantom_png(seed: u32, lesion: Option<(f32, f32, f32)>) -> AppResult<Vec<u8>>
     img.write_to(&mut Cursor::new(&mut out), ImgFormat::Png)
         .map_err(|e| crate::error::AppError::internal(format!("demo png: {e}")))?;
     Ok(out)
+}
+
+fn phantom_activation_json(seed: u32, lesion: Option<(f32, f32, f32)>) -> String {
+    const SIZE: usize = 14;
+    let mut rng = seed.wrapping_add(7).wrapping_mul(9301).wrapping_add(49297);
+    let mut values = Vec::with_capacity(SIZE * SIZE);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            rng = rng.wrapping_mul(9301).wrapping_add(49297) % 233280;
+            let mut v = (rng as f32 / 233280.0) * 0.12;
+            if let Some((lx, ly, lr)) = lesion {
+                let px = ((x as f32 + 0.5) / SIZE as f32) * 256.0;
+                let py = ((y as f32 + 0.5) / SIZE as f32) * 256.0;
+                let d = ((px - lx).powi(2) + (py - ly).powi(2)).sqrt();
+                let sigma = lr * 1.4;
+                v = v.max((-(d * d) / (2.0 * sigma * sigma)).exp());
+            }
+            values.push((v * 10000.0).round() / 10000.0);
+        }
+    }
+    json!({ "width": SIZE, "height": SIZE, "values": values }).to_string()
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -115,7 +141,15 @@ fn seed(db: &Db, data_dir: &Path, actor: &SessionUser) -> AppResult<bool> {
     std::fs::create_dir_all(images_dir(data_dir))?;
     std::fs::create_dir_all(thumbnails_dir(data_dir))?;
 
-    type ImageSpec<'a> = (&'a str, &'a str, i64, &'a str, u32, Option<(f32, f32, f32)>);
+    type ImageSpec<'a> = (
+        &'a str,
+        &'a str,
+        i64,
+        &'a str,
+        u32,
+        Option<(f32, f32, f32)>,
+        f32,
+    );
     let image_specs: [ImageSpec<'_>; 6] = [
         (
             "demo-i-1",
@@ -124,6 +158,7 @@ fn seed(db: &Db, data_dir: &Path, actor: &SessionUser) -> AppResult<bool> {
             "T1C_axial_014.png",
             1,
             Some((158.0, 112.0, 18.0)),
+            0.45,
         ),
         (
             "demo-i-2",
@@ -132,6 +167,7 @@ fn seed(db: &Db, data_dir: &Path, actor: &SessionUser) -> AppResult<bool> {
             "T1C_axial_015.png",
             2,
             Some((158.0, 112.0, 16.0)),
+            0.52,
         ),
         (
             "demo-i-3",
@@ -140,9 +176,18 @@ fn seed(db: &Db, data_dir: &Path, actor: &SessionUser) -> AppResult<bool> {
             "FLAIR_axial_009.png",
             3,
             Some((102.0, 134.0, 12.0)),
+            0.48,
         ),
-        ("demo-i-4", "demo-e-2", 2, "FLAIR_axial_010.png", 4, None),
-        ("demo-i-5", "demo-e-3", 1, "T2_axial_012.png", 5, None),
+        (
+            "demo-i-4",
+            "demo-e-2",
+            2,
+            "FLAIR_axial_010.png",
+            4,
+            None,
+            0.55,
+        ),
+        ("demo-i-5", "demo-e-3", 1, "T2_axial_012.png", 5, None, 0.50),
         (
             "demo-i-6",
             "demo-e-4",
@@ -150,12 +195,13 @@ fn seed(db: &Db, data_dir: &Path, actor: &SessionUser) -> AppResult<bool> {
             "T1C_followup_011.png",
             6,
             Some((156.0, 114.0, 14.0)),
+            0.46,
         ),
     ];
 
     let mut prepared = Vec::with_capacity(image_specs.len());
-    for (id, exam_id, seq, name, seed_num, lesion) in image_specs {
-        let bytes = phantom_png(seed_num, lesion)?;
+    for (id, exam_id, seq, name, seed_num, lesion, slice) in image_specs {
+        let bytes = phantom_png(seed_num, lesion, slice)?;
         let relative = format!("images/{id}.png");
         std::fs::write(data_dir.join(&relative), &bytes)?;
         std::fs::write(thumbnail_path(data_dir, id), &bytes)?;
@@ -211,16 +257,17 @@ fn seed(db: &Db, data_dir: &Path, actor: &SessionUser) -> AppResult<bool> {
         }
 
         let analyses = [
-            ("demo-a-1", "demo-i-1", "demo-e-1", 0.94_f64, "positive", "Tumor suspected"),
-            ("demo-a-2", "demo-i-2", "demo-e-1", 0.88_f64, "positive", "Tumor suspected"),
-            ("demo-a-3", "demo-i-3", "demo-e-2", 0.52_f64, "indeterminate", "Indeterminate"),
-            ("demo-a-4", "demo-i-6", "demo-e-4", 0.91_f64, "positive", "Tumor suspected"),
+            ("demo-a-1", "demo-i-1", "demo-e-1", 0.94_f64, "positive", "Tumor suspected", 1, Some((158.0, 112.0, 18.0))),
+            ("demo-a-2", "demo-i-2", "demo-e-1", 0.88_f64, "positive", "Tumor suspected", 2, Some((158.0, 112.0, 16.0))),
+            ("demo-a-3", "demo-i-3", "demo-e-2", 0.52_f64, "indeterminate", "Indeterminate", 3, Some((102.0, 134.0, 12.0))),
+            ("demo-a-4", "demo-i-6", "demo-e-4", 0.91_f64, "positive", "Tumor suspected", 6, Some((156.0, 114.0, 14.0))),
         ];
-        for (id, img_id, exam_id, prob, verdict, label) in analyses {
+        for (id, img_id, exam_id, prob, verdict, label, seed_num, lesion) in analyses {
+            let map = phantom_activation_json(seed_num, lesion);
             tx.execute(
-                "INSERT OR IGNORE INTO analyses (id, image_id, exam_id, status, model_id, model_name, model_version, model_fixture, probability, verdict, predicted_label, threshold, low_confidence_band, latency_ms, created_at, created_by)
-                 VALUES (?1, ?2, ?3, 'completed', 'demo-model', 'NeuroScan Demo Classifier', '1.0.0-demo', 1, ?4, ?5, ?6, 0.65, 0.15, 42, ?7, ?8)",
-                params![id, img_id, exam_id, prob, verdict, label, now, actor.id],
+                "INSERT OR IGNORE INTO analyses (id, image_id, exam_id, status, model_id, model_name, model_version, model_fixture, probability, verdict, predicted_label, threshold, low_confidence_band, activation_map, activation_label, latency_ms, created_at, created_by)
+                 VALUES (?1, ?2, ?3, 'completed', 'demo-model', 'NeuroScan Demo Classifier', '1.0.0-demo', 1, ?4, ?5, ?6, 0.65, 0.15, ?7, ?6, 42, ?8, ?9)",
+                params![id, img_id, exam_id, prob, verdict, label, map, now, actor.id],
             )?;
         }
 

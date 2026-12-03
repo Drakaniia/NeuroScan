@@ -1,6 +1,6 @@
 [package]
 name = "neuroscan"
-version = "0.2.1"
+version = "0.2.2"
 description = "NeuroScan — clinical decision-support workstation for brain MRI screening"
 authors = ["NeuroScan contributors"]
 license = ""
