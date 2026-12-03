@@ -84,6 +84,7 @@ pub fn run() {
             commands::users_reset_password,
             commands::settings_get,
             commands::settings_update,
+            commands::demo_seed_set,
             commands::system_info,
             commands::patients_list,
             commands::patients_get,

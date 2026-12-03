@@ -417,6 +417,12 @@ pub fn settings_update(state: State<'_, AppState>, input: SettingsInput) -> AppR
     Ok(saved)
 }
 
+#[tauri::command(async)]
+pub fn demo_seed_set(state: State<'_, AppState>, enabled: bool) -> AppResult<bool> {
+    let actor = state.require(Permission::SettingsManage)?;
+    crate::db::demo::set_enabled(&state.db, state.data_dir(), &actor, enabled)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemInfo {

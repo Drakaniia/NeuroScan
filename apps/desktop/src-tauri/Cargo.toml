@@ -1,6 +1,6 @@
 [package]
 name = "neuroscan"
-version = "0.2.0"
+version = "0.2.1"
 description = "NeuroScan — clinical decision-support workstation for brain MRI screening"
 authors = ["NeuroScan contributors"]
 license = ""
@@ -26,6 +26,8 @@ tauri = { version = "1.5", features = [
   "window-close",
   "window-maximize",
   "dialog",
+  "updater",
+  "process-relaunch",
 ] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

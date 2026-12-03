@@ -565,7 +565,10 @@ export async function previewCall(
         sessionTimeoutMinutes: 15,
         autoAnalyzeOnImport: true,
         modelDirectory: null,
+        demoSeedEnabled: true,
       };
+    case "demo_seed_set":
+      return get<boolean>("enabled");
     case "system_info":
       return {
         appVersion: "0.2.0-preview",

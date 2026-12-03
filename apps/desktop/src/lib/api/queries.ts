@@ -248,3 +248,12 @@ export function useUpdateSettings() {
     onSuccess: () => invalidate(keys.settings),
   });
 }
+
+export function useSetDemoSeed() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (enabled: boolean) => api.setDemoSeed(enabled),
+    onSuccess: () =>
+      invalidate(keys.settings, keys.system, keys.patients, keys.exams),
+  });
+}

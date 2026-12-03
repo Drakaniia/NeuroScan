@@ -487,6 +487,7 @@ export interface AppSettings {
   sessionTimeoutMinutes: number;
   autoAnalyzeOnImport: boolean;
   modelDirectory: string | null;
+  demoSeedEnabled: boolean;
 }
 
 export interface SettingsInput {

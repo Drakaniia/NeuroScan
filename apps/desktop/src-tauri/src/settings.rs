@@ -16,6 +16,7 @@ pub const KEY_DEPARTMENT: &str = "department";
 pub const KEY_SESSION_TIMEOUT: &str = "session_timeout_minutes";
 pub const KEY_MODEL_DIR: &str = "ai_model_directory";
 pub const KEY_AUTO_ANALYZE: &str = "auto_analyze_on_import";
+pub const KEY_DEMO_SEED: &str = "demo_seed_enabled";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +27,7 @@ pub struct AppSettings {
     pub auto_analyze_on_import: bool,
     /// Explicit model folder chosen by an administrator, if any.
     pub model_directory: Option<String>,
+    pub demo_seed_enabled: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,12 +74,14 @@ pub fn load(conn: &Connection) -> AppResult<AppSettings> {
         .unwrap_or(DEFAULT_SESSION_TIMEOUT_MINUTES);
     let auto_analyze_on_import = get_value(conn, KEY_AUTO_ANALYZE)?.as_deref() == Some("true");
     let model_directory = get_value(conn, KEY_MODEL_DIR)?;
+    let demo_seed_enabled = crate::db::demo::is_seeded(conn)?;
     Ok(AppSettings {
         facility_name,
         department,
         session_timeout_minutes,
         auto_analyze_on_import,
         model_directory,
+        demo_seed_enabled,
     })
 }
 

@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/Tooltip";
 import { connectBackendEvents } from "@/lib/api/events";
 import { createQueryClient } from "@/lib/api/queries";
 import { SessionProvider } from "@/lib/session";
+import { initBackgroundUpdater } from "@/lib/updater";
 import { routeTree } from "./routeTree.gen";
 
 const queryClient = createQueryClient();
@@ -27,6 +28,7 @@ declare module "@tanstack/react-router" {
 
 function App() {
   useEffect(() => connectBackendEvents(queryClient), []);
+  useEffect(() => initBackgroundUpdater(), []);
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

@@ -21,10 +21,16 @@ import {
 import { Checkbox, Field, Input } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
 import {
+  useSetDemoSeed,
   useSettings,
   useSystemInfo,
   useUpdateSettings,
 } from "@/lib/api/queries";
+import {
+  checkAndInstall,
+  restartToUpdate,
+  useUpdaterState,
+} from "@/lib/updater";
 import type { Permission } from "@/lib/api/types";
 import { formatBytes, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -71,6 +77,7 @@ const TABS: {
 function GeneralSettings() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  const setDemoSeed = useSetDemoSeed();
   const toast = useToast();
   const form = useForm({
     facilityName: "",
@@ -201,6 +208,32 @@ function GeneralSettings() {
           Save settings
         </Button>
       </form>
+      <div className="mt-6 border-t border-border pt-4">
+        <Checkbox
+          checked={settings.data?.demoSeedEnabled ?? false}
+          disabled={setDemoSeed.isPending}
+          onChange={(enabled) => {
+            void setDemoSeed
+              .mutateAsync(enabled)
+              .then((active) =>
+                toast.success(
+                  active ? "Demo data loaded" : "Demo data removed",
+                  active
+                    ? "Synthetic patients, exams, and phantom MRI scans are now visible."
+                    : "Synthetic demo records were removed. Real records are untouched.",
+                ),
+              )
+              .catch((error) =>
+                toast.error(
+                  "Demo data update failed",
+                  error instanceof Error ? error.message : String(error),
+                ),
+              );
+          }}
+          label="Enable prototype demo data"
+          description="Seeds synthetic patients, examinations, phantom brain MRIs, and AI findings into the local database for demonstrations. Toggling off removes only demo records."
+        />
+      </div>
     </Panel>
   );
 }
@@ -237,18 +270,58 @@ function AccountSettings() {
 
 function SystemSettings() {
   const info = useSystemInfo();
+  const updater = useUpdaterState();
   if (info.isLoading) return <Spinner label="Reading system information…" />;
   if (info.isError || !info.data)
     return (
       <ErrorState error={info.error} onRetry={() => void info.refetch()} />
     );
   const data = info.data;
+  const updateLabel =
+    updater.status === "checking"
+      ? "Checking for updates…"
+      : updater.status === "downloading"
+        ? `Downloading update${updater.version ? ` v${updater.version}` : ""} in background…`
+        : updater.status === "ready"
+          ? `Update${updater.version ? ` v${updater.version}` : ""} downloaded — restart to apply.`
+          : updater.status === "up_to_date"
+            ? "You are on the latest version."
+            : updater.status === "error"
+              ? updater.error ?? "Update check failed."
+              : "Updates check automatically on launch and download in the background.";
+
   return (
-    <Panel
-      title="System"
-      description="Local storage on this workstation."
-      bodyClassName="space-y-4 p-4"
-    >
+    <div className="space-y-4">
+      <Panel
+        title="Application updates"
+        description="Background updates download silently and apply when you reopen NeuroScan."
+        bodyClassName="flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <p className="text-sm text-ink-secondary">{updateLabel}</p>
+        <div className="flex items-center gap-2">
+          {updater.status === "ready" ? (
+            <Button variant="primary" onClick={() => void restartToUpdate()}>
+              Restart to update
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              loading={
+                updater.status === "checking" ||
+                updater.status === "downloading"
+              }
+              onClick={() => void checkAndInstall({ silent: false })}
+            >
+              Check &amp; download update
+            </Button>
+          )}
+        </div>
+      </Panel>
+      <Panel
+        title="System"
+        description="Local storage on this workstation."
+        bodyClassName="space-y-4 p-4"
+      >
       <DefinitionList
         columns={3}
         items={[
@@ -278,6 +351,7 @@ function SystemSettings() {
         the application's sign-in protects the interface, not the files on disk.
       </Callout>
     </Panel>
+    </div>
   );
 }
 

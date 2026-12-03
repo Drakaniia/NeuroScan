@@ -8,6 +8,8 @@
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
+pub mod demo;
+
 use rusqlite::Connection;
 
 use crate::error::{AppError, AppResult};

@@ -170,6 +170,7 @@ export const api = {
   getSettings: () => call<AppSettings>("settings_get"),
   updateSettings: (input: SettingsInput) =>
     call<AppSettings>("settings_update", { input }),
+  setDemoSeed: (enabled: boolean) => call<boolean>("demo_seed_set", { enabled }),
   systemInfo: () => call<SystemInfo>("system_info"),
 
   // Patients

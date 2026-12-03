@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "NeuroScan",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "tauri": {
     "allowlist": {
@@ -17,6 +17,9 @@
         "maximize": true,
         "unmaximize": true,
         "close": true
+      },
+      "process": {
+        "relaunch": true
       }
     },
     "bundle": {
@@ -38,7 +41,12 @@
       "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5173; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://neuroscan.localhost neuroscan:; connect-src 'self' ipc: https://ipc.localhost https://neuroscan.localhost neuroscan: http://localhost:5173 ws://localhost:5173; font-src 'self' data:; object-src 'none'"
     },
     "updater": {
-      "active": false
+      "active": true,
+      "endpoints": [
+        "https://github.com/Drakaniia/NeuroScan/releases/latest/download/latest.json"
+      ],
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGNTIyRTQ2Qjk5MEM0MUIKUldRYnhKQzVSaTVTLzZKK256ODh6bm4vS21hK0tZZGVBUUZkWHRHNVVLOHl5MGlLQXlIRHpESTkK"
     },
     "windows": [
       {
